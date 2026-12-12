@@ -1,0 +1,46 @@
+name: Build APK
+on:
+  push:
+    branches: [main, master]
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: build-apk
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Giai nen
+        run: |
+          rm -rf WallpaperRotator
+          unzip -q -o WallpaperRotator-v2.zip
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Chap nhan giay phep Android SDK
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
+
+      - name: Build
+        working-directory: WallpaperRotator
+        run: gradle assembleRelease --no-daemon || gradle assembleDebug --no-daemon
+
+      - name: Dua APK len Releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          APK=$(ls WallpaperRotator/app/build/outputs/apk/release/*.apk 2>/dev/null | head -1)
+          if [ -z "$APK" ]; then APK=$(ls WallpaperRotator/app/build/outputs/apk/debug/*.apk | head -1); fi
+          gh release delete apk-moi-nhat --yes --cleanup-tag --repo "$GITHUB_REPOSITORY" || true
+          gh release create apk-moi-nhat "$APK" --repo "$GITHUB_REPOSITORY" --title "APK moi nhat" --notes "Tai file .apk ve de cai"
